@@ -12,6 +12,7 @@
 #include "Heroes-Util.h"
 #include "UsercallFunctionHandler.h"
 #include "FastFunctionHook.hpp"
+#include "TaskObject.hpp"
 #include "mod.h"
 #include "Util.h"
 #include "config.h"

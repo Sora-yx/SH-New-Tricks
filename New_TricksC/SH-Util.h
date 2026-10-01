@@ -78,7 +78,6 @@ DataPointer(RwV3d, AxisZ, 0x742ED4);
 FunctionPointer(RwFrame*, RwFrameRotate, (RwFrame* frame, const RwV3d* axis, RwReal angle, RwOpCombineType combineOp), 0x64C800);
 FunctionPointer(int, RwRenderStateGet, (RwRenderState state, void* value), 0x64CA00);
 FunctionPointer(int, RwRenderStateSet, (RwRenderState state, void* value), 0x64C9B0);
-FastcallFunctionPointer(void, TObjectDestructor, (TObject* t), 0x443320);
 FastcallFunctionPointer(BOOL, PCheckStop, (TObjPlayer* p), 0x5A56A0);
 DataPointer(int, IsndSE, 0xA2F8B0);
 
@@ -90,18 +89,6 @@ FunctionPointer(RwBool, RpClumpDestroy, (RpClump* clump), 0x66BC60);
 FunctionPointer(RwBool, RwTexDictionaryDestroy, (RwTexDictionary* dict), 0x64E060);
 StdcallFunctionPointer(char, TObjOldPlayer_SoundLanding, (TObjPlayer* p), 0x5A4ED0);
 
-//void __userpurge THeapCtrl::Free(void *addr@<eax>, THeapCtrl *this)
-static const void* const THeapCtrlFreePtr = (void*)0x4282D0;
-static inline void THeapCtrlFree(void* addr, THeapCtrl* this_)
-{
-
-    __asm
-    {
-        push[this_]
-        mov eax, [addr]
-        call THeapCtrlFreePtr
-    }
-}
 
 //int __userpurge IsndSE::Play@<eax>(__int16 seId_HHC@<bx>, RwV3d *pos@<edi>, IsndSE *this@<esi>, char a4, int a5)
 static const void* const IsndSEPlayPtr = (void*)0x440750;

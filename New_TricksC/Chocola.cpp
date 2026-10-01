@@ -1,40 +1,36 @@
 #include "pch.h"
 
-
-struct TObjChocola
+//Chocola follows Cream once Team Rose story is completed, also runs as a custom task.
+//We can re use Cheese's code for simplicity.
+class TObjChocola : public TaskObject
 {
-	TObject obj;
-	C_COLLI ccl;
-	OBJ_MoveOnGround objMove;
+public:
+	TObjChocola();
+	~TObjChocola() override;
+
+	void Exec() override;
+	void Disp() override;
+
+	C_COLLI ccl{};
+	OBJ_MoveOnGround objMove{};
 	signed __int8 playerno = -1;
-	signed __int8 animno;
-	signed __int8 disp_event;
+	signed __int8 animno = 0;
+	signed __int8 disp_event = 0;
 	signed __int16 mode = 0;
-	signed __int16 timer_Attack;
-	RwV3d pos_Target;
-	RwV3d pos;
-	sAngle ang;
-	float spd;
-	float dist_Target;
-	float nframe;
-	RwV3d pos_shadow;
-	sRealAngle3 ang_shadow;
-	PL_NODE_PARAMETER head;
-	PARTICLE_TASK* pPtcl_SFA[8];
+	signed __int16 timer_Attack = 0;
+	RwV3d pos_Target{};
+	RwV3d pos{};
+	sAngle ang{};
+	float spd = 0.0f;
+	float dist_Target = 0.0f;
+	float nframe = 0.0f;
+	RwV3d pos_shadow{};
+	sRealAngle3 ang_shadow{};
+	PL_NODE_PARAMETER head{};
+	PARTICLE_TASK* pPtcl_SFA[8]{};
 };
 
-struct vftableChocola {
-	void(__fastcall* destructor)(TObjChocola* ptr, char unused, char signal);
-	void(__fastcall* exec)(TObjChocola* ptr, char unused);
-	void(__fastcall* disp)(TObjChocola* ptr, char unused);
-	void(__fastcall* tdisp)(TObjChocola* ptr, char unused);
-	void(__fastcall* pdisp)(TObjChocola* ptr, char unused);
-	void(__fastcall* null0)(TObjChocola* ptr, char unused);
-	void(__fastcall* null1)(TObjChocola* ptr, char unused);
-	void(__fastcall* null2)(TObjChocola* ptr, char unused);
-	void(__fastcall* null3)(TObjChocola* ptr, char unused);
-	void(__fastcall* null4)(TObjChocola* ptr, char unused);
-};
+static_assert(offsetof(TObjChocola, ccl) == 0x28, "TObjChocola members must start right after TObject");
 
 RpHAnimHierarchy* pHAH_Chocola = nullptr;
 RtAnimAnimation* pHAA_List_Chocola[7] = { nullptr };
@@ -72,44 +68,53 @@ void TObjChocolaGetTargetPositionToChaseHer(TObjChocola* chocola)
 }
 
 
-void __fastcall ChocolaDestructor(TObjChocola* ptr, char unused, char signal)
+TObjChocola::TObjChocola() : TaskObject(TL_03, "TObjChocola")
+{
+	COLLIFv(&ccl);
+	ObjMoveOnGroundFv(&objMove);
+}
+
+
+TObjChocola::~TObjChocola()
 {
 	printf("Deleted Chocola\n");
+
 	for (uint16_t i = 0; i < LengthOfArray(pHAA_List_Chocola); i++)
 	{
-		RtAnimAnimation* animList = pHAA_List_Chocola[i];
-		if (animList)
+		if (pHAA_List_Chocola[i])
 		{
-			RtAnimAnimationDestroy(animList);
-			animList = 0;
+			RtAnimAnimationDestroy(pHAA_List_Chocola[i]);
+			pHAA_List_Chocola[i] = nullptr;
 		}
-
 	}
 
 	for (uint16_t i = 0; i < LengthOfArray(TObjChocolaPclump); i++)
 	{
-		RpClump* clump = TObjChocolaPclump[i];
-		RpClumpDestroy(clump);
-		clump = 0;
+		if (TObjChocolaPclump[i])
+		{
+			RpClumpDestroy(TObjChocolaPclump[i]);
+			TObjChocolaPclump[i] = nullptr;
+		}
 	}
 
-	pHAH_Chocola = 0;
+	pHAH_Chocola = nullptr;
 
-	RwTexDictionaryDestroy(ChocolaTexDictionary);
-	ChocolaTexDictionary = 0;
-	COLLI_::Destructor(&ptr->ccl);
-	TObjectDestructor(&ptr->obj);
-	if ((signal & 1) != 0)
-		THeapCtrlFree(ptr, TaskHeap);
+	if (ChocolaTexDictionary)
+	{
+		RwTexDictionaryDestroy(ChocolaTexDictionary);
+		ChocolaTexDictionary = nullptr;
+	}
+
+	COLLI_::Destructor(&ccl);
 }
 
 
-void __fastcall ChocolaDisp(TObjChocola* ptr, char unused)
+void TObjChocola::Disp()
 {
-	if (!ptr)
+	if (playerno == -1)
 		return;
 
-	auto p = playerTop[ptr->playerno];
+	auto p = playerTop[playerno];
 	if (p)
 	{
 		if (p->mode == 999 || p->charMode == CHAR_MODE_Inactive)
@@ -123,58 +128,46 @@ void __fastcall ChocolaDisp(TObjChocola* ptr, char unused)
 	}
 }
 
-void __fastcall ChocolaTDisp(TObjChocola* ptr, char unused)
+
+void TObjChocola::Exec()
 {
-	;
-}
-
-void __fastcall ChocolaPDisp(TObjChocola* ptr, char unused)
-{
-	;
-}
-
-
-void __fastcall ChocolaExec(TObjChocola* chocolaPtr, char unused)
-{
-	if (!chocolaPtr)
-		return;
-
 	if (!playerTop[0])
 		return;
 
 	TObjPlayer* p = nullptr;
 
 
-	if (chocolaPtr->playerno == -1)
+	if (playerno == -1)
 	{
-		for (uint8_t i = 0; i < 8; i++)
+		for (uint8_t i = 0; i < PMax; i++)
 		{
 			p = playerTop[i];
 
 			if (p && p->characterKind == Char_Cream)
 			{
 				PrintMessage("Chocola Exec: Cream Found\n");
-				chocolaPtr->playerno = i;
+				playerno = i;
 				auto cclCharID = GetTeamCharacterIdFromCCLCharacterId(playerTop[(char)i]->C_COLLI_.character_id);
-				chocolaPtr->ccl.character_id = GetTeamCharacterIdFromCCLCharacterId(cclCharID);
+				ccl.character_id = GetTeamCharacterIdFromCCLCharacterId(cclCharID);
 				RpClumpForAllAtomics(
 					TObjChocolaPclump[1],
 					(RpAtomicCallBack)plCallbackRpAtomicToSetRenderCallbackToUseLight,
-					(void*)chocolaPtr->playerno);
+					(void*)playerno);
 				RpClumpForAllAtomics(
 					TObjChocolaPclump[0],
 					(RpAtomicCallBack)plCallbackRpAtomicToSetRenderCallbackToUseLight,
-					(void*)chocolaPtr->playerno);
+					(void*)playerno);
 
 				break;
 			}
-
-			if (i >= PMax)
-				return;
 		}
+
+
+		if (playerno == -1)
+			return;
 	}
 
-	p = playerTop[chocolaPtr->playerno];
+	p = playerTop[playerno];
 
 	if (!p)
 		return;
@@ -192,68 +185,66 @@ void __fastcall ChocolaExec(TObjChocola* chocolaPtr, char unused)
 	case 3u:
 	case 43u:
 	case 44u:
-		if (chocolaPtr->mode != 5)
+		if (mode != 5)
 		{
-			chocolaPtr->mode = 5;
-			chocolaPtr->timer_Attack = 60;
-			TObjChocolaSetAnimation(3, chocolaPtr);
+			mode = 5;
+			timer_Attack = 60;
+			TObjChocolaSetAnimation(3, this);
 		}
 		break;
 	case 31u:
 	case 32u:
-		if (chocolaPtr->mode != 3)
+		if (mode != 3)
 		{
-			chocolaPtr->mode = 3;
-			TObjChocolaSetAnimation(0, chocolaPtr);
+			mode = 3;
+			TObjChocolaSetAnimation(0, this);
 		}
 		break;
 	case 46u:
 	case 47u:
-		if (chocolaPtr->mode != 4)
+		if (mode != 4)
 		{
-			chocolaPtr->mode = 4;
-			chocolaPtr->timer_Attack = 0;
-			TObjChocolaSetAnimation(6, chocolaPtr);
+			mode = 4;
+			timer_Attack = 0;
+			TObjChocolaSetAnimation(6, this);
 		}
 		break;
 	default:
 
-		if (chocolaPtr->mode >= 3 && chocolaPtr->mode <= 4)
+		if (mode >= 3 && mode <= 4)
 		{
-			chocolaPtr->mode = 1;
-			TObjChocolaSetAnimation(0, chocolaPtr);
+			mode = 1;
+			TObjChocolaSetAnimation(0, this);
 		}
 		break;
 	}
 
-	chocolaPtr->pos.x = chocolaPtr->ccl.pos.x;
-	chocolaPtr->pos.y = chocolaPtr->ccl.pos.y;
-	chocolaPtr->pos.z = chocolaPtr->ccl.pos.z;
+	this->pos = this->ccl.pos;
 
-	switch (chocolaPtr->mode)
+	switch (mode)
 	{
 	case 0:
-		TObjChocolaGetTargetPositionToChaseHer((TObjChocola*)chocolaPtr);
+		TObjChocolaGetTargetPositionToChaseHer(this);
 
-		if (!TObjCheeseCalcRotationAndSpeedToReach((TObjCheese*)chocolaPtr))
+		if (!TObjCheeseCalcRotationAndSpeedToReach((TObjCheese*)this))
 		{
-			TObjChocolaSetAnimation(1, chocolaPtr);
+			TObjChocolaSetAnimation(1, this);
 		}
 		else
 		{
-			chocolaPtr->mode++;
+			mode++;
 		}
 		break;
 	case 1:
-		TObjChocolaGetTargetPositionToChaseHer((TObjChocola*)chocolaPtr);
-		if (TObjCheeseCalcPosSomething((TObjCheese*)chocolaPtr))
+		TObjChocolaGetTargetPositionToChaseHer(this);
+		if (TObjCheeseCalcPosSomething((TObjCheese*)this))
 		{
-			chocolaPtr->mode = 0;
-			TObjChocolaSetAnimation(1, chocolaPtr);
+			mode = 0;
+			TObjChocolaSetAnimation(1, this);
 		}
 		else
 		{
-			TObjChocolaSetAnimation(0, chocolaPtr);
+			TObjChocolaSetAnimation(0, this);
 		}
 		break;
 	case 2:
@@ -263,41 +254,41 @@ void __fastcall ChocolaExec(TObjChocola* chocolaPtr, char unused)
 
 		break;
 	case 4:
-		chocolaPtr->pos = p->position;
-		chocolaPtr->pos_Target = p->position;
-		chocolaPtr->ang = p->ang;
+		pos = p->position;
+		pos_Target = p->position;
+		ang = p->ang;
 		break;
 	case 5:
 
-		if (--chocolaPtr->timer_Attack < 0)
+		if (--timer_Attack < 0)
 		{
-			chocolaPtr->mode = 0;
-			TObjChocolaSetAnimation(1, chocolaPtr);
+			mode = 0;
+			TObjChocolaSetAnimation(1, this);
 		}
 		break;
 	}
 
 	if (pHAH_Chocola)
 	{
-		float nframe = chocolaPtr->nframe;
-		if (chocolaPtr->animno == 4)
+		float nframePrev = this->nframe;
+		if (animno == 4)
 		{
-			chocolaPtr->nframe++;
-			if (chocolaPtr->nframe >= 30.0f)
-				TObjChocolaSetAnimation(5, chocolaPtr);
+			this->nframe++;
+			if (this->nframe >= 30.0f)
+				TObjChocolaSetAnimation(5, this);
 		}
-		else if (chocolaPtr->animno == 6)
+		else if (animno == 6)
 		{
-			float nframePlus05 = nframe + 0.5f;
-			chocolaPtr->nframe = nframePlus05;
+			float nframePlus05 = nframePrev + 0.5f;
+			this->nframe = nframePlus05;
 			if (nframePlus05 >= 155.0f)
-				chocolaPtr->nframe = 105.0f;
+				this->nframe = 105.0f;
 		}
 		else
 		{
-			chocolaPtr->nframe = nframe + 1.0f;
+			this->nframe = nframePrev + 1.0f;
 		}
-		float timea = chocolaPtr->nframe * 0.016f;
+		float timea = nframe * 0.016f;
 		RtAnimInterpolatorSetCurrentTime(pHAH_Chocola->currentAnim, timea);
 		RpHAnimHierarchyUpdateMatrices(pHAH_Chocola);
 	}
@@ -307,67 +298,57 @@ void __fastcall ChocolaExec(TObjChocola* chocolaPtr, char unused)
 	{
 		auto frameMdl = (RwFrame*)TObjChocolaPclump[0]->object.parent;
 
-		float Cos = 1.0f - (sine[-(chocolaPtr->ang.y) & 0xffff]);
-		float Sin = (sine[-(chocolaPtr->ang.y) - 0x4000u & 0xffff]);
+		float Cos = 1.0f - (sine[-(ang.y) & 0xffff]);
+		float Sin = (sine[-(ang.y) - 0x4000u & 0xffff]);
 
 		RwMatrixRotateOneMinusCosineSine(&frameMdl->modelling, &AxisY, Cos, Sin, rwCOMBINEREPLACE);
-		RwV3d pos = { 5.0f, 0.0f, 0.0f };
-		RwFrameTranslate(frameMdl, &pos, rwCOMBINEPRECONCAT);
-		RwFrameTranslate(frameMdl, &chocolaPtr->pos, rwCOMBINEPOSTCONCAT);
+		RwV3d offset = { 5.0f, 0.0f, 0.0f };
+		RwFrameTranslate(frameMdl, &offset, rwCOMBINEPRECONCAT);
+		RwFrameTranslate(frameMdl, &pos, rwCOMBINEPOSTCONCAT);
 	}
 
-	PLNodeSetParameter(&chocolaPtr->head);
+	PLNodeSetParameter(&head);
 
 	if (TObjChocolaPclump[1])  // Chao ball head
 	{
 		auto v35 = (RwFrame*)TObjChocolaPclump[1]->object.parent;
-		memcpy(&v35->modelling, &chocolaPtr->head.matrix, sizeof(v35->modelling));
-		v35->modelling = v35->modelling;
+		memcpy(&v35->modelling, &this->head.matrix, sizeof(v35->modelling));
 		RwFrameTranslate((RwFrame*)v35, &ChaoBallOffset, rwCOMBINEPRECONCAT);
 		RwFrameUpdateObjects((RwFrame*)v35);
 	}
-	if (p->mode == 43 || chocolaPtr->animno == 6)
+	if (p->mode == 43 || animno == 6)
 	{
-		chocolaPtr->pos_shadow = chocolaPtr->head.pos;
+		this->pos_shadow = this->head.pos;
 	}
 	else
 	{
-		chocolaPtr->pos_shadow = chocolaPtr->pos;
+		this->pos_shadow = this->pos;
 	}
 
 	if (p->mode != 43)
 	{
-		auto cclInfo = chocolaPtr->ccl.info;
-		if (chocolaPtr->mode == 2)
+		auto cclInfo = this->ccl.info;
+		if (mode == 2)
 		{
 			cclInfo->damage = cclInfo->damage & 0xFE | 2;
-			chocolaPtr->ccl.strength = 15;
+			this->ccl.strength = 15;
 		}
 		else
 		{
 			cclInfo->damage &= 0xFCu;
 		}
 
-		if (chocolaPtr->mode == 3)
+		if (mode == 3)
 		{
-			chocolaPtr->ccl.pos = chocolaPtr->pos;
-			chocolaPtr->ccl.angle = chocolaPtr->ang;
+			this->ccl.pos = this->pos;
+			this->ccl.angle = this->ang;
 		}
 		else
 		{
-			C_COLLIEntry(&chocolaPtr->ccl, &chocolaPtr->pos, &chocolaPtr->ang);
+			C_COLLIEntry(&this->ccl, &this->pos, &this->ang);
 		}
 	}
 }
-
-
-static void __fastcall nullsub(TObjChocola* ptr, char unused)
-{
-	;
-}
-
-static vftableChocola vfTable = { ChocolaDestructor, ChocolaExec, ChocolaDisp, ChocolaTDisp, ChocolaPDisp, nullsub, nullsub, nullsub, nullsub, nullsub };
-
 
 
 void LoadChocola()
@@ -394,13 +375,8 @@ void LoadChocola()
 			return;
 	}
 
-	TObjChocola* chocolaPtr = (TObjChocola*)THeapCtrlMalloc(sizeof(TObjChocola) + 8, TaskHeap);
-	tobject::tobject(&chocolaPtr->obj, TL_03);
-	COLLIFv(&chocolaPtr->ccl);
-	ObjMoveOnGroundFv(&chocolaPtr->objMove);
-	chocolaPtr->obj.ClassName = (char*)"TObjChocola";
-	chocolaPtr->obj.__vftable = &vfTable;
-	chocolaPtr->playerno = -1;
+	TObjChocola* chocolaPtr = new TObjChocola();
+
 	for (uint8_t i = 0; i < 7; i++)
 		pHAA_List_Chocola[i] = 0;
 

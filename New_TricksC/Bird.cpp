@@ -1,22 +1,31 @@
 #include "pch.h"
 
-
-struct TObjBird
+//Amy's bird from SA1, runs as a custom task.
+// Layout must stay identical to TObject
+class TObjBird : public TaskObject
 {
-	TObject obj;
-	OBJ_MoveOnGround objMove;
+public:
+	TObjBird();
+	~TObjBird() override;
+
+	void Exec() override;
+	void Disp() override;
+
+	OBJ_MoveOnGround objMove{};
 	signed __int8 playerno = -1;
-	signed __int8 animno;
+	signed __int8 animno = 0;
 	signed __int16 mode = 0;
-	RwV3d pos_Target;
-	RwV3d pos;
-	sAngle ang;
-	float spd;
-	float dist_Target;
-	float nframe;
-	RwV3d pos_shadow;
-	sRealAngle3 ang_shadow;
+	RwV3d pos_Target{};
+	RwV3d pos{};
+	sAngle ang{};
+	float spd = 0.0f;
+	float dist_Target = 0.0f;
+	float nframe = 0.0f;
+	RwV3d pos_shadow{};
+	sRealAngle3 ang_shadow{};
 };
+
+static_assert(offsetof(TObjBird, objMove) == 0x28, "TObjBird members must start right after TObject");
 
 TObjBird* birdPtr = nullptr;
 RpHAnimHierarchy* pHAH_Bird = nullptr;
@@ -24,65 +33,54 @@ RtAnimAnimation* pHAA_List_Bird[7] = { nullptr };
 RpClump* TObjBirdPclump[2] = { nullptr };
 RwTexDictionary* BirdTexDictionary = nullptr;
 
-struct vftableBird {
-	void(__fastcall* destructor)(TObjBird* ptr, char unused, char signal);
-	void(__fastcall* exec)(TObjBird* ptr, char unused_edx);
-	void(__fastcall* disp)(TObjBird* ptr, char unused);
-	void(__fastcall* tdisp)(TObjBird* ptr, char unused);
-	void(__fastcall* pdisp)(TObjBird* ptr, char unused);
-	void(__fastcall* null2)(TObjBird* ptr, char unused);
-	void(__fastcall* null3)(TObjBird* ptr, char unused);
-	void(__fastcall* null4)(TObjBird* ptr, char unused);
-	void(__fastcall* null5)(TObjBird* ptr, char unused);
-	void(__fastcall* null6)(TObjBird* ptr, char unused);
-};
 
-
-static void __fastcall nullsub(TObjBird* ptr, char unused)
+TObjBird::TObjBird() : TaskObject(TL_03, "TObjBird")
 {
-
+	ObjMoveOnGroundFv(&objMove);
 }
 
 
-void __fastcall BirdDestructor(TObjBird* ptr, char unused, char signal)
+TObjBird::~TObjBird()
 {
 	printf("Deleted Birbo\n");
+
 	for (uint16_t i = 0; i < LengthOfArray(pHAA_List_Bird); i++)
 	{
-		RtAnimAnimation* animList = pHAA_List_Bird[i];
-		if (animList)
+		if (pHAA_List_Bird[i])
 		{
-			RtAnimAnimationDestroy(animList);
-			animList = 0;
+			RtAnimAnimationDestroy(pHAA_List_Bird[i]);
+			pHAA_List_Bird[i] = nullptr;
 		}
-
 	}
 
 	for (uint16_t i = 0; i < LengthOfArray(TObjBirdPclump); i++)
 	{
-		RpClump* clump = TObjBirdPclump[i];
-		if (clump)
+		if (TObjBirdPclump[i])
 		{
-			RpClumpDestroy(clump);
-			clump = 0;
+			RpClumpDestroy(TObjBirdPclump[i]);
+			TObjBirdPclump[i] = nullptr;
 		}
 	}
 
-	pHAH_Bird = 0;
+	pHAH_Bird = nullptr;
 
-	RwTexDictionaryDestroy(BirdTexDictionary);
-	BirdTexDictionary = 0;
-	TObjectDestructor(&ptr->obj);
-	if ((signal & 1) != 0)
-		THeapCtrlFree(ptr, TaskHeap);
+	if (BirdTexDictionary)
+	{
+		RwTexDictionaryDestroy(BirdTexDictionary);
+		BirdTexDictionary = nullptr;
+	}
+
+	if (birdPtr == this)
+		birdPtr = nullptr;
 }
 
-void __fastcall BirdDisp(TObjBird* ptr, char unused)
+
+void TObjBird::Disp()
 {
-	if (!birdPtr)
+	if (playerno == -1)
 		return;
 
-	auto p = playerTop[birdPtr->playerno];
+	auto p = playerTop[playerno];
 	if (p)
 	{
 		if (p->mode == 999 || p->charMode == CHAR_MODE_Inactive)
@@ -93,36 +91,26 @@ void __fastcall BirdDisp(TObjBird* ptr, char unused)
 		RPClumpRender(TObjBirdPclump[0]);
 }
 
-void __fastcall BirdTDisp(TObjBird* ptr, char unused)
-{
-}
 
-void __fastcall BirdPDisp(TObjBird* ptr, char unused)
-{
-}
-
-
-void __fastcall BirdExec(TObjBird* ptr, char unused_edx)
+void TObjBird::Exec()
 {
 	if (pHAH_Bird)
 	{
-		birdPtr->nframe += 0.5f;
-		float timea = birdPtr->nframe * 0.016f;
+		nframe += 0.5f;
+		float timea = nframe * 0.016f;
 		RtAnimInterpolatorSetCurrentTime(pHAH_Bird->currentAnim, timea);
 		RpHAnimHierarchyUpdateMatrices(pHAH_Bird);
 	}
 
-	auto bird = birdPtr;
-
-	if (bird->playerno == -1)
+	if (playerno == -1)
 	{
-		for (uint8_t i = 0; i < 8; i++)
+		for (uint8_t i = 0; i < PMax; i++)
 		{
 			auto p = playerTop[i];
 
 			if (p && p->characterKind == Char_Amy)
 			{
-				bird->playerno = i;
+				playerno = i;
 				auto v5 = GetTeamCharacterIdFromCCLCharacterId(playerTop[(char)i]->C_COLLI_.character_id);
 				RpClumpForAllAtomics(
 					TObjBirdPclump[0],
@@ -131,50 +119,53 @@ void __fastcall BirdExec(TObjBird* ptr, char unused_edx)
 
 				break;
 			}
-
-			if (i >= PMax)
-				return;
 		}
+
+		if (playerno == -1)
+			return;
 	}
 
-	auto p = playerTop[bird->playerno];
+	auto p = playerTop[playerno];
+
+	if (!p)
+		return;
+
 	//bird->ang.y = AdjustAngle(bird->ang.y, 0x8000 - p->ang.y, 1024);
 
-	bird->ang = p->ang;
-	bird->ang.y -= 0x4000; //to match heroes rot
-	bird->ang.x += 16;
-	bird->ang.z += 1024;
+	this->ang = p->ang;
+	this->ang.y -= 0x4000; //to match heroes rot
+	this->ang.x += 16;
+	this->ang.z += 1024;
 
 	RwV3d dest;
-	dest.x = njCos(bird->ang.x) * 3.0f + p->position.x;
-	dest.y = njSin(bird->ang.z) + 12.0f + p->position.y;
-	dest.z = njSin(bird->ang.x) * 3.0f + p->position.z;
+	dest.x = njCos(this->ang.x) * 3.0f + p->position.x;
+	dest.y = njSin(this->ang.z) + 12.0f + p->position.y;
+	dest.z = njSin(this->ang.x) * 3.0f + p->position.z;
 
-	bird->dist_Target = sqrtf(powf(dest.x - bird->pos.x, 2) + powf(dest.y - bird->pos.y, 2) + powf(dest.z - bird->pos.z, 2));
+	dist_Target = sqrtf(powf(dest.x - pos.x, 2) + powf(dest.y - pos.y, 2) + powf(dest.z - pos.z, 2));
 
-	if (bird->dist_Target >= 200.0f)
+	if (dist_Target >= 200.0f)
 	{
-		bird->pos = dest;
+		pos = dest;
 	}
 	else
 	{
-		bird->pos.x += (dest.x - bird->pos.x) * 0.25f;
-		bird->pos.y += (dest.y - bird->pos.y) * 0.25f;
-		bird->pos.z += (dest.z - bird->pos.z) * 0.25f;
+		this->pos.x += (dest.x - this->pos.x) * 0.25f;
+		this->pos.y += (dest.y - this->pos.y) * 0.25f;
+		this->pos.z += (dest.z - this->pos.z) * 0.25f;
 	}
 
 	if (TObjBirdPclump[0])
 	{
-		float Cos = 1.0f - (sine[-(bird->ang.y) & 0xffff]);
-		float Sin = (sine[-(bird->ang.y) - 0x4000u & 0xffff]);
+
+		float Cos = 1.0f - (sine[-(ang.y) & 0xffff]);
+		float Sin = (sine[-(ang.y) - 0x4000u & 0xffff]);
 		auto frameMdl = (RwFrame*)TObjBirdPclump[0]->object.parent;
 		RwMatrixRotateOneMinusCosineSine(&frameMdl->modelling, &AxisY, Cos, Sin, rwCOMBINEREPLACE);
-		RwFrameTranslate(frameMdl, &bird->pos, rwCOMBINEPOSTCONCAT);
+		RwFrameTranslate(frameMdl, &pos, rwCOMBINEPOSTCONCAT);
 	}
 
 }
-
-static vftableBird vfTablebird = { BirdDestructor, BirdExec, BirdDisp, BirdTDisp, BirdPDisp, nullsub, nullsub, nullsub, nullsub, nullsub };
 
 
 void LoadAmyBird()
@@ -219,19 +210,12 @@ void LoadAmyBird()
 	{
 		//3 is texID
 		BirdTexDictionary = OneFileLoadTextureDictionary(3, BufferData, oneFileMem);
-		BirdTexDictionary = BirdTexDictionary;
 	}
 
 	if (BirdTexDictionary)
 		RwTexDictionarySetCurrent(BirdTexDictionary);
 
-	birdPtr = (TObjBird*)THeapCtrlMalloc(sizeof(TObjBird) + 8, TaskHeap);
-	tobject::tobject(&birdPtr->obj, TL_03);
-
-	ObjMoveOnGroundFv(&birdPtr->objMove);
-	birdPtr->obj.ClassName = (char*)"TObjBird";
-	birdPtr->obj.__vftable = &vfTablebird;
-	birdPtr->playerno = -1;
+	birdPtr = new TObjBird();
 
 	//load model
 	TObjBirdPclump[0] = OneFileLoadClump(2, BufferData, oneFileMem); //model
